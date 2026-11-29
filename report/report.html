@@ -396,11 +396,11 @@
   <header>
     <div class="eyebrow">Field notes — Apple M5 Pro, 24 GB</div>
     <h1>Local agentic coding on a 24 GB Mac: the system prompt is the benchmark</h1>
-    <p class="standfirst">Eleven models, 860 tool calls, six to twelve identical runs per configuration. Every model
+    <p class="standfirst">Twelve models, 918 tool calls, six to twelve identical runs per configuration. Every model
     aced the task in isolation. What separated them was a five-thousand-token system prompt — the thing
     every real coding agent sends. All three then repaired a genuinely broken module — 6/6, 3/4 and 2/2,
     at 55, 177 and 132 seconds. Along the way: one kernel panic, a flickering desktop as the only warning
-    macOS ever gave, and sixteen confident conclusions I had to retract.</p>
+    macOS ever gave, and seventeen confident conclusions I had to retract.</p>
 
     <div class="factstrip">
       <div>Machine<b>Apple M5 Pro · 15 cores</b></div>
@@ -2100,6 +2100,95 @@ Darwin Kernel Version 25.5.0 / OS version 25F80</code></pre>
     </div>
   </section>
 
+  <section id="inkling">
+    <div class="col">
+      <h2><span class="num">Finding 18</span>A looped MoE: the active-parameter rule holds if you count the passes</h2>
+      <p><a href="https://huggingface.co/thinkingmachines/Inkling-2-Mini">Inkling-2-Mini</a> (Thinking Machines
+      Lab, Apache 2.0) is a new shape. A 26.4 B MoE, 128 experts routed 8 per token, and a loop: of its 24
+      layers, the middle twelve run <strong>three times per token with shared weights</strong>. That is 48 layer
+      evaluations from 24 layers of weights, and the model card counts it as 5.4 B <em>effective</em> active
+      parameters. Attention is hybrid — 4 global layers, 20 with a 1,024-token window. I ran ISTA-DASLab's
+      <a href="https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF">GSQ-RCO build</a> at
+      <code>IQ3_S</code> (11.43 GB), the same quantiser that won the dense 27B in Finding 15.</p>
+      <p>The model has no thinking switch, only a <code>reasoning_effort</code> dial (template default:
+      <code>high</code>), and the card warns that its minimum does not fully disable reasoning. Six runs each at
+      <code>none</code> and <code>high</code>, 64k context:</p>
+    </div>
+
+    <div class="tablewrap">
+      <table>
+        <caption>Inkling-2-Mini GSQ-RCO IQ3_S at both ends of the effort dial, against the two rows it sits between</caption>
+        <thead><tr><th></th><th class="num">none</th><th class="num">high</th><th class="num"><em>GSQ dense 27B</em></th><th class="num"><em>Distill Q2_K</em></th></tr></thead>
+        <tbody>
+          <tr><th>Verified</th><td class="num"><span class="pill ok">6 / 6</span></td><td class="num"><span class="pill mid">5 / 6</span></td><td class="num"><span class="pill mid">5 / 6</span></td><td class="num"><span class="pill ok">6 / 6</span></td></tr>
+          <tr><th>Median</th><td class="num"><strong>79.3 s</strong></td><td class="num">111.1 s</td><td class="num">132.4 s</td><td class="num">28.6 s</td></tr>
+          <tr><th>Range</th><td class="num"><strong>73.0–99.1 s</strong></td><td class="num">78.0–146.2 s</td><td class="num">60.8–530.9 s</td><td class="num">27.4–42.7 s</td></tr>
+          <tr><th>Steps</th><td class="num">5–7</td><td class="num">5–7</td><td class="num">4–30</td><td class="num">7–9</td></tr>
+          <tr><th>Schema errors</th><td class="num">0 / 28</td><td class="num">1 / 30</td><td class="num">0 / 62</td><td class="num">0 / 39</td></tr>
+          <tr><th>Decode</th><td class="num">37.6 tok/s</td><td class="num">37.7 tok/s</td><td class="num">17.4 tok/s</td><td class="num">72.7 tok/s</td></tr>
+          <tr><th>Prefill, paired 7k prompt</th><td class="num">309.5 tok/s</td><td class="num">303.8 tok/s</td><td class="num">285.1 tok/s</td><td class="num">1,186 tok/s</td></tr>
+          <tr><th>Wired peak</th><td class="num">18.42 GB (77 %)</td><td class="num">18.30 GB (76 %)</td><td class="num">16.98 GB (71 %)</td><td class="num">16.92 GB (70 %)</td></tr>
+          <tr><th>Vague prompt</th><td class="num"><strong>12 / 12</strong></td><td class="num"><strong>12 / 12</strong></td><td class="num">12 / 12</td><td class="num"><span class="pill bad">6 / 12</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="col">
+      <p><strong>The rule from Finding 4 survives a loop, if you count passes rather than weights.</strong>
+      Decode sits 1.9× behind the Distill for 1.8× its effective active parameters, and 2.2× ahead of the dense
+      27B. Two points are not a law, but nothing here behaves like a 26 B model, and nothing behaves like a
+      "3 B active" one either — which is what the sum over unique experts would suggest.</p>
+      <p>It used <code>bash</code> for every repair: 58 tool calls, no <code>write</code>, the test file
+      byte-identical in all twelve runs. And it holds on vague prompts without help, 12/12 at either effort —
+      the lever that the Distill needed a reasoning block for.</p>
+
+      <h3><code>high</code> buys nothing measurable, and costs 1.4×</h3>
+      <p>At <code>high</code> the reasoning block grows from ~230 to ~460 characters on a trivial request, and the
+      median from 79.3 to 111.1 s. The red run is Finding 17's length stop in a new place: six steps in, the
+      4,096-token output budget ran out <strong>inside a <code>bash</code> call</strong> — a heredoc rewriting
+      <code>duration.py</code> — and the arguments arrived as unterminated JSON.</p>
+      <p>Then the run did not continue: <strong>llama.cpp 1.1.0 refuses the next request with HTTP 500</strong>,
+      because the harness had put the truncated call back into the history and the server will not parse it.
+      One <code>curl</code> with a hand-made truncated <code>tool_calls</code> entry reproduces it. Every harness
+      that replays the model's own arguments verbatim after a length stop hits this wall. jaja does that too —
+      not tested against this build, stated as such.</p>
+    </div>
+
+    <div class="callout key">
+      <div class="label">Take none.</div>
+      <p>On this model it is the faster setting, the 6/6 one, and it does not give up the vague-prompt
+      reliability that made Finding 16 recommend keeping the thinking on. The reasoning block was buying
+      exactly that on the Distill; Inkling does not need it.</p>
+    </div>
+
+    <div class="col">
+      <h3>It also takes Hermes' full tool surface</h3>
+      <p>Finding 7's test, same Hermes Agent v0.19.1, same task, effort <code>none</code>, single runs:
+      <code>-t terminal,file</code> passed in <strong>89 s</strong>, the default 17 toolsets in
+      <strong>162 s</strong>, both 22/22 with the tests untouched (the dense 27B: 413 s and 216 s). Peak
+      18.24 GB, 76 %. The tool-breadth threshold from Finding 7 now has a second model above it, at a fifth of
+      the dense one's active parameters.</p>
+
+      <h3>Two things that cost time before the first token</h3>
+      <p><strong>Stock llama.cpp does not know the architecture until 1.1.0.</strong> The Homebrew build every
+      other row ran on (10210) predates <code>inkling2_loop</code>; support landed upstream on 14 November. So
+      this row is on a different engine build from the rows it is compared with — the comparison is of
+      configurations, not a controlled A/B.</p>
+      <p><strong>It fails to load on default settings, and the reason is not the KV cache.</strong> At 64k the
+      first warm-up died with <code>kIOGPUCommandBufferCallbackErrorOutOfMemory</code>, and every request after
+      it returned <code>Compute error</code>. The KV cache was exactly as predicted from
+      <code>config.json</code> — 2.0 GB for 8 global layer evaluations (each loop pass keeps its own cache) plus
+      0.24 GB of window — but the <strong>compute buffer took 6.5 GB</strong>, linear in
+      <code>ubatch × context</code>. <code>-fa on</code> alone does not change it. <code>-ub 256</code> halves it
+      to 3.3 GB, and the model then fits at 77 %.</p>
+      <p>The obvious suspicion is that the workaround is what makes prefill slow — 310 tok/s against the
+      Distill's 1,186, 3.8× for 1.8× the active compute. A control at 16k context says no: <code>-ub 512</code>
+      prefills at 336 tok/s, <code>-ub 256</code> at 330, <code>-ub 128</code> at 285. The prefill deficit
+      belongs to the architecture or its new kernels, not to the batch size. Which of the two, the build does
+      not say.</p>
+    </div>
+  </section>
+
   <section id="sizing">
     <div class="col">
       <h2><span class="num">Reference</span>Sizing candidates for 24 GB</h2>
@@ -2123,6 +2212,7 @@ Darwin Kernel Version 25.5.0 / OS version 25F80</code></pre>
           <tr><th>Qwen3.8-35B-A3B Distill <em>gguf, IQ3_M</em></th><td class="num">16.34 GB</td><td class="num">19.34 GB <em>meas.</em></td><td class="num">81 %</td><td><span class="pill mid">6/6, but touches the 80 % band</span></td></tr>
           <tr><th>Ornith-1.5-35B-A3B <em>gguf, Q2_K</em></th><td class="num">13.09 GB</td><td class="num">16.26 GB <em>meas.</em></td><td class="num">68 %</td><td><span class="pill mid">5/6, slower than the Distill</span></td></tr>
           <tr><th>Qwen3.8-27B GSQ-RCO <em>gguf, IQ3_S</em></th><td class="num">11.77 GB</td><td class="num">16.98 GB <em>meas.</em></td><td class="num">71 %</td><td><span class="pill mid">5/6, best quant for a dense 27B</span></td></tr>
+          <tr><th>Inkling-2-Mini GSQ-RCO <em>gguf, IQ3_S</em></th><td class="num">11.43 GB</td><td class="num">18.42 GB <em>meas.</em></td><td class="num">77 %</td><td><span class="pill ok">6/6 at 64k, needs <code>-ub 256</code></span></td></tr>
           <tr><th>Qwen3.8-27B UD-Q4_K_M <em>gguf</em></th><td class="num">16.46 GB</td><td class="num">~20 GB</td><td class="num">83 %</td><td><span class="pill bad">same band as the guardrail block</span></td></tr>
           <tr><th>Devstral-Small-2-24B 4-bit</th><td class="num">15.10 GB</td><td class="num">—</td><td class="num">—</td><td><span class="pill bad">worse ceiling</span></td></tr>
           <tr><th>Qwen3.6-35B-A3B 3-bit</th><td class="num">15.20 GB</td><td class="num">19.29 GB <em>meas.</em></td><td class="num">80 %</td><td><span class="pill bad">3/6 under load</span></td></tr>
@@ -2301,6 +2391,15 @@ Darwin Kernel Version 25.5.0 / OS version 25F80</code></pre>
           nothing at all. Read the app bundle, not the settings file.</p>
         </div>
       </div>
+      <div class="entry">
+        <div class="stamp">—</div>
+        <div class="col">
+          <h4>"The idle baseline has grown by 1.2 GB, so 64k no longer fits under 80 %"</h4>
+          <p>A unit error. I divided <code>vm_stat</code> pages by 10⁹ where every wired figure in this report
+          divides by 2³⁰. The baseline was unchanged at 2.99 against 2.97, and the GSQ 64k row at 18.33 against
+          18.45. Two apps were quit and a client dropped to 32k before the arithmetic was checked.</p>
+        </div>
+      </div>
 </div>
 
 
@@ -2346,6 +2445,8 @@ Darwin Kernel Version 25.5.0 / OS version 25F80</code></pre>
         download.</li>
         <li>Whether the same 1.75-bit build behaves this way on a Mac where Metal compiles cleanly.
         Finding 15 ran with the M5 tensor API disabled, which is a workaround, not a baseline.</li>
+        <li>Why a looped MoE prefills at a quarter of the Distill's rate for under twice its active compute.
+        Batch size is ruled out; the loop itself and the young kernels are not separated.</li>
       </ul>
     </div>
   </section>
@@ -2373,6 +2474,10 @@ Darwin Kernel Version 25.5.0 / OS version 25F80</code></pre>
     <p>The GSQ point in Finding 15 is from a session after that: <code>ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF</code>
     at <code>IQ3_S</code>, same build, reasoning off. The vague-prompt cells in Findings 16 and 17 are
     reproducible with <code>bench/vagueprobe.py</code>.</p>
+    <p>Finding 18 is from a session after that, and on a newer engine: <code>ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF</code>
+    at <code>IQ3_S</code>, Homebrew <code>llama-server</code> 1.1.0 (build 12774), <code>-fa on -ub 256</code>,
+    64k context, <code>reasoning_effort</code> set through <code>--chat-template-kwargs</code>. Build 10210 does
+    not load the architecture.</p>
     <p>The harness was a ~180-line Python loop talking directly to the OpenAI-compatible endpoint,
     validating tool arguments against the declared schema itself. It exists because the coding agent had
     to be ruled out as a variable — which, twice, it turned out to be. The repair task used the same loop

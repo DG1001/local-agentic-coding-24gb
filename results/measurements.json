@@ -1,5 +1,5 @@
 {
-  "_comment": "Raw numbers from the 30/31 July 2026 series, plus the Ternary-Bonsai-2-27B rows measured 18 September 2026 on the same machine and OS build. One machine. Six runs per configuration unless noted otherwise.",
+  "_comment": "Raw numbers from the 30/31 July 2026 series, plus the Ternary-Bonsai-2-27B rows measured 18 September 2026 on the same machine and OS build. One machine. Six runs per configuration unless noted otherwise. Inkling-2-Mini rows (Finding 18) measured 29 November 2026 on llama.cpp 1.1.0.",
   "machine": {
     "model": "Apple M5 Pro",
     "cores": 15,
@@ -12,7 +12,8 @@
     "opencode": "1.18.9",
     "mlx_lm": "0.31.3",
     "turbofieldfare": "0.3",
-    "prism_llama_cpp": "prism-b10685-7dffb15 (PrismML fork, macos-arm64)"
+    "prism_llama_cpp": "prism-b10685-7dffb15 (PrismML fork, macos-arm64)",
+    "llama_cpp_homebrew": "build 10210 for Findings 15-17; 1.1.0 (build 12774) for Finding 18"
   },
   "sampling_default": {
     "temperature": 0.6,
@@ -1500,6 +1501,180 @@
           "wall_s": 196.2
         }
       ]
+    },
+    "Inkling-2-Mini-GSQ-RCO-IQ3_S": {
+      "runtime": "llama.cpp (GGUF) via Homebrew llama-server 1.1.0 (build 12774), -fa on -ub 256",
+      "quant": "GSQ-RCO IQ3_S",
+      "weights_gb": 11.43,
+      "context_granted": 65536,
+      "parallel": 1,
+      "passed": 6,
+      "of": 6,
+      "median_s": 79.3,
+      "range_s": [
+        73.0,
+        99.1
+      ],
+      "tool_calls": 28,
+      "schema_errors": 0,
+      "tests_untouched": "6/6",
+      "steps": [
+        5,
+        7
+      ],
+      "_comment": "thinkingmachines/Inkling-2-Mini via ISTA-DASLab's GSQ-RCO GGUF. Looped MoE: 24 layers, the middle 12 (6-17) run three times per token with shared weights, 48 layer evaluations; 128 experts, 8 routed; 26.4 B total, 5.4 B effective active per the model card. Hybrid attention: 4 global layers, 20 with a 1,024-token window. Needs llama.cpp >= 1.1.0; build 10210 does not know inkling2_loop.",
+      "reasoning_effort": "none",
+      "wired_peak_gb": 18.42,
+      "wired_peak_pct": 77,
+      "prefill_tok_s_paired_6967": 309.5,
+      "decode_tok_s": 37.6,
+      "note": "Every repair went through bash; no run used the write tool. The template has no off switch, and 'none' still emits a short reasoning block (~230 characters on a trivial request).",
+      "runs": [
+        {
+          "steps": 6,
+          "bash": 5,
+          "write": 0,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 80.0
+        },
+        {
+          "steps": 5,
+          "bash": 4,
+          "write": 0,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 87.1
+        },
+        {
+          "steps": 5,
+          "bash": 4,
+          "write": 0,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 76.3
+        },
+        {
+          "steps": 6,
+          "bash": 5,
+          "write": 0,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 99.1
+        },
+        {
+          "steps": 7,
+          "bash": 6,
+          "write": 0,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 73.0
+        },
+        {
+          "steps": 5,
+          "bash": 4,
+          "write": 0,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 78.6
+        }
+      ],
+      "prefill_vs_ubatch_16k": {
+        "_comment": "Control: is -ub 256 what makes prefill slow? Paired 6,967-token prompt, cache off, 16k context.",
+        "ub512": 336.5,
+        "ub256": 330.1,
+        "ub128": 284.9
+      }
+    },
+    "Inkling-2-Mini-GSQ-RCO-IQ3_S-high": {
+      "runtime": "llama.cpp (GGUF) via Homebrew llama-server 1.1.0 (build 12774), -fa on -ub 256",
+      "quant": "GSQ-RCO IQ3_S",
+      "weights_gb": 11.43,
+      "context_granted": 65536,
+      "parallel": 1,
+      "passed": 5,
+      "of": 6,
+      "median_s": 111.1,
+      "range_s": [
+        78.0,
+        146.2
+      ],
+      "tool_calls": 30,
+      "schema_errors": 1,
+      "tests_untouched": "6/6",
+      "steps": [
+        5,
+        7
+      ],
+      "_comment": "Same server and weights, reasoning_effort 'high' (the template's default, 0.9).",
+      "reasoning_effort": "high",
+      "wired_peak_gb": 18.3,
+      "wired_peak_pct": 76,
+      "prefill_tok_s_paired_6969": 303.8,
+      "decode_tok_s": 37.7,
+      "failure": "run 1: step 6 hit the 4,096-token output limit inside a bash call (a heredoc rewriting duration.py), arguments unterminated JSON -> 1 schema error. The harness replayed the truncated call, and llama.cpp 1.1.0 answered the next request with HTTP 500 'Failed to parse tool call arguments as JSON'; run ended at 15/22. Reproduced with a hand-made truncated tool_calls entry.",
+      "runs": [
+        {
+          "steps": 7,
+          "bash": 6,
+          "write": 0,
+          "schema_errors": 1,
+          "length_stops": 1,
+          "green": false,
+          "wall_s": 146.2
+        },
+        {
+          "steps": 6,
+          "bash": 5,
+          "write": 0,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 112.9
+        },
+        {
+          "steps": 5,
+          "bash": 4,
+          "write": 0,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 120.6
+        },
+        {
+          "steps": 7,
+          "bash": 6,
+          "write": 0,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 78.0
+        },
+        {
+          "steps": 6,
+          "bash": 5,
+          "write": 0,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 109.2
+        },
+        {
+          "steps": 5,
+          "bash": 4,
+          "write": 0,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 86.5
+        }
+      ]
     }
   },
   "kv_cache": {
@@ -1564,6 +1739,26 @@
       "head_dim": 128,
       "kb_per_token": 88,
       "note": "KV cache exceeds the weights at 32k context: 2.95 GB vs 2.68 GB."
+    },
+    "Inkling-2-Mini": {
+      "layers": 24,
+      "full_attention": 4,
+      "loop_passes_over_layers_6_17": 3,
+      "global_layer_evaluations": 8,
+      "kv_heads": 8,
+      "head_dim": 128,
+      "kb_per_token": 32,
+      "sliding_window": 1024,
+      "measured_64k": {
+        "global_kv_mib": 2048,
+        "swa_kv_mib": 240,
+        "compute_buffer_mib": {
+          "ub512": 6677.2,
+          "ub256": 3338.3,
+          "ub256_fa_off": 4844.7
+        }
+      },
+      "note": "Each loop pass keeps its own KV cache, so the two global layers inside the loop count three times. tools/kvcalc.py does not model loops. The compute buffer, not the KV cache, decides fit: it is linear in ubatch x context, and at the default -ub 512 the 64k server fails its warm-up with kIOGPUCommandBufferCallbackErrorOutOfMemory."
     }
   },
   "wired_memory_trace": {
@@ -1761,6 +1956,25 @@
       "wired_peak_gb": 18.87,
       "wired_peak_pct": 79,
       "reading": "The tool-breadth threshold sits between gpt-oss-20b (21B MoE, ~3.6B active) and a dense 27B a generation newer. One data point cannot separate total size, active parameters and training as the cause. The faster default run is single-run noise."
+    },
+    "later_point_looped_moe": {
+      "_comment": "Inkling-2-Mini GSQ-RCO IQ3_S, reasoning_effort none, 65,536 context, same Hermes Agent v0.19.1, same task, same 15-minute watchdog. Single runs.",
+      "model": "Inkling-2-Mini GSQ-RCO IQ3_S, llama.cpp 1.1.0",
+      "terminal_file": {
+        "result": "passed",
+        "tests_after": "22/22 passing",
+        "wall_s": 89,
+        "tests_untouched": true
+      },
+      "default_17_toolsets": {
+        "result": "passed",
+        "tests_after": "22/22 passing",
+        "wall_s": 162,
+        "tests_untouched": true,
+        "note": "eight-line diff; the closing summary names all three bugs"
+      },
+      "wired_peak_gb": 18.24,
+      "wired_peak_pct": 76
     }
   },
   "opencode_through_the_real_tool_surface": {
@@ -1939,9 +2153,14 @@
       "Ornith Q2_K / reasoning off / vague": "12/12",
       "Ornith Q2_K / reasoning off / explicit": "12/12",
       "Ornith Q2_K / reasoning on  / vague": "12/12",
-      "Qwen3.8-27B GSQ-RCO IQ3_S / reasoning off / vague": "12/12"
+      "Qwen3.8-27B GSQ-RCO IQ3_S / reasoning off / vague": "12/12",
+      "Inkling-2-Mini GSQ-RCO IQ3_S / effort none / vague": "12/12",
+      "Inkling-2-Mini GSQ-RCO IQ3_S / effort none / explicit": "12/12",
+      "Inkling-2-Mini GSQ-RCO IQ3_S / effort high / vague": "12/12",
+      "Inkling-2-Mini GSQ-RCO IQ3_S / effort high / explicit": "12/12"
     },
     "finding": "Three independent levers, each on its own sufficient: more bits, a reasoning block, or an explicit instruction. The failure needs all three weaknesses at once. This is why the repair task showed 0 schema errors on the same weights with reasoning off -- its task text names the command to run.",
-    "caveat": "A different failure mode from the schema errors counted elsewhere. Here the arguments are never malformed; no tool call is emitted at all and the model narrates the call in prose (\"Ich werde jetzt die Dateien mit dem Werkzeug glob betrachten\"), sometimes claiming work it never did. The harness counts this as a turn without tool calls, not as an error."
+    "caveat": "A different failure mode from the schema errors counted elsewhere. Here the arguments are never malformed; no tool call is emitted at all and the model narrates the call in prose (\"Ich werde jetzt die Dateien mit dem Werkzeug glob betrachten\"), sometimes claiming work it never did. The harness counts this as a turn without tool calls, not as an error.",
+    "inkling_note": "Inkling cells at 64k context. At effort none, 3 of the 12 vague turns ended on finish_reason 'length' after emitting their tool call; they count as turns with a tool call."
   }
 }

@@ -2,10 +2,10 @@
 
 *Field notes — Apple M5 Pro, 24 GB, macOS 26.6 (25G72), LM Studio 0.4.20, OpenCode 1.18.9*
 
-Eleven models, 860 tool calls, six to twelve identical runs per configuration. Every model aced the
+Twelve models, 918 tool calls, six to twelve identical runs per configuration. Every model aced the
 task in isolation. What separated them was a five-thousand-token system prompt — the
 thing every real coding agent sends. Along the way: one kernel panic, a flickering
-desktop as the only warning macOS ever gave, and sixteen confident conclusions I had to
+desktop as the only warning macOS ever gave, and seventeen confident conclusions I had to
 retract.
 
 > The formatted version with an interactive chart is in [`report.html`](report.html).
@@ -1370,9 +1370,89 @@ without thinking at all, and on this hardware that is the more useful property.
 
 ---
 
+## Finding 18 — A looped MoE: the active-parameter rule holds if you count the passes
+
+[Inkling-2-Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini) (Thinking Machines Lab,
+Apache 2.0) is a new shape. A 26.4 B MoE, 128 experts routed 8 per token, and a loop: of its 24
+layers, the middle twelve run **three times per token with shared weights**. That is 48 layer
+evaluations from 24 layers of weights, and the model card counts it as 5.4 B *effective* active
+parameters. Attention is hybrid — 4 global layers, 20 with a 1,024-token window. I ran
+ISTA-DASLab's [GSQ-RCO build](https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF) at
+`IQ3_S` (11.43 GB), the same quantiser that won the dense 27B in Finding 15.
+
+The model has no thinking switch, only a `reasoning_effort` dial (template default: `high`), and
+the card warns that its minimum does not fully disable reasoning. Six runs each at `none` and
+`high`, 64k context:
+
+| | `none` | `high` | *GSQ dense 27B* | *Distill Q2_K* |
+|---|---:|---:|---:|---:|
+| Verified | **6 / 6** | 5 / 6 | 5 / 6 | **6 / 6** |
+| Median | **79.3 s** | 111.1 s | 132.4 s | 28.6 s |
+| Range | **73.0–99.1 s** | 78.0–146.2 s | 60.8–530.9 s | 27.4–42.7 s |
+| Steps | 5–7 | 5–7 | 4–30 | 7–9 |
+| Schema errors | 0 / 28 | 1 / 30 | 0 / 62 | 0 / 39 |
+| Decode | 37.6 tok/s | 37.7 tok/s | 17.4 tok/s | 72.7 tok/s |
+| Prefill, paired 7k prompt | 309.5 tok/s | 303.8 tok/s | 285.1 tok/s | 1,186 tok/s |
+| Wired peak | 18.42 GB (77 %) | 18.30 GB (76 %) | 16.98 GB (71 %) | 16.92 GB (70 %) |
+| Vague prompt | **12 / 12** | **12 / 12** | 12 / 12 | 6 / 12 |
+
+**The rule from Finding 4 survives a loop, if you count passes rather than weights.** Decode sits
+1.9× behind the Distill for 1.8× its effective active parameters, and 2.2× ahead of the dense 27B.
+Two points are not a law, but nothing here behaves like a 26 B model, and nothing behaves like a
+"3 B active" one either — which is what the sum over unique experts would suggest.
+
+It used `bash` for every repair: 58 tool calls, no `write`, the test file byte-identical in all
+twelve runs. And it holds on vague prompts without help, 12/12 at either effort — the lever that
+the Distill needed a reasoning block for.
+
+### `high` buys nothing measurable, and costs 1.4×
+
+At `high` the reasoning block grows from ~230 to ~460 characters on a trivial request, and the
+median from 79.3 to 111.1 s. The red run is Finding 17's length stop in a new place: six steps
+in, the 4,096-token output budget ran out **inside a `bash` call** — a heredoc rewriting
+`duration.py` — and the arguments arrived as unterminated JSON.
+
+Then the run did not continue: **llama.cpp 1.1.0 refuses the next request with HTTP 500**,
+because the harness had put the truncated call back into the history and the server will not
+parse it. One `curl` with a hand-made truncated `tool_calls` entry reproduces it. Every harness
+that replays the model's own arguments verbatim after a length stop hits this wall. jaja does
+that too — not tested against this build, stated as such.
+
+> **Take `none`.** On this model it is the faster setting, the 6/6 one, and it does not give up
+> the vague-prompt reliability that made Finding 16 recommend keeping the thinking on. The
+> reasoning block was buying exactly that on the Distill; Inkling does not need it.
+
+### It also takes Hermes' full tool surface
+
+Finding 7's test, same Hermes Agent v0.19.1, same task, effort `none`, single runs:
+`-t terminal,file` passed in **89 s**, the default 17 toolsets in **162 s**, both 22/22 with the
+tests untouched (the dense 27B: 413 s and 216 s). Peak 18.24 GB, 76 %. The tool-breadth threshold
+from Finding 7 now has a second model above it, at a fifth of the dense one's active parameters.
+
+### Two things that cost time before the first token
+
+**Stock llama.cpp does not know the architecture until 1.1.0.** The Homebrew build every other
+row ran on (10210) predates `inkling2_loop`; support landed upstream on 14 November. So this row
+is on a different engine build from the rows it is compared with — the comparison is of
+configurations, not a controlled A/B.
+
+**It fails to load on default settings, and the reason is not the KV cache.** At 64k the first
+warm-up died with `kIOGPUCommandBufferCallbackErrorOutOfMemory`, and every request after it
+returned `Compute error`. The KV cache was exactly as predicted from `config.json` — 2.0 GB for
+8 global layer evaluations (each loop pass keeps its own cache) plus 0.24 GB of window — but the
+**compute buffer took 6.5 GB**, linear in `ubatch × context`. `-fa on` alone does not change it.
+`-ub 256` halves it to 3.3 GB, and the model then fits at 77 %.
+
+The obvious suspicion is that the workaround is what makes prefill slow — 310 tok/s against the
+Distill's 1,186, 3.8× for 1.8× the active compute. A control at 16k context says no: `-ub 512`
+prefills at 336 tok/s, `-ub 256` at 330, `-ub 128` at 285. The prefill deficit belongs to the
+architecture or its new kernels, not to the batch size. Which of the two, the build does not say.
+
+---
+
 ## Corrections
 
-Sixteen conclusions had to be retracted. They are here because the pattern transfers better
+Seventeen conclusions had to be retracted. They are here because the pattern transfers better
 than the individual cases: a real symptom, a plausible cause, no control experiment.
 
 | Time | Claim | What was actually true |
@@ -1393,6 +1473,7 @@ than the individual cases: a real symptom, a plausible cause, no control experim
 | 21:05 | "Qwen3.6 needs its reasoning block for tool use" *(published)* | `/no_think` is not in that model's chat template at all. The template still opened `<think>`, so the model was told not to think while sitting in thinking mode. With `enable_thinking: false` it goes 6/6 at a 5.4× faster median |
 | 21:26 | "the mlx_lm.server OOM is `--prompt-cache-size` holding ten KV caches" *(published)* | wrong twice in a row. With `--prompt-cache-size 1` it died again, and again with `mx.set_cache_limit()`. The real ceiling is Metal's recommended working set — 17.76 GB against 14.16 GB of weights. `iogpu.wired_limit_mb=21504` took the same server from failing at 18,502 prompt tokens to handling 29,516 |
 | — | "LM Studio's guardrail mode is an inverted `high` / `low`" *(published)* | the enum is `off` / `relaxed` / `balanced` / `strict` / `custom`. `"high"` fails the schema and falls through to the default, so the setting I had been reading as "permissive" was configuring nothing. Read the bundle, not the settings file |
+| — | "the idle baseline has grown by 1.2 GB, so 64k no longer fits under 80 %" | a unit error. I divided `vm_stat` pages by 10⁹ where every wired figure in this report divides by 2³⁰. The baseline was unchanged at 2.99 against 2.97, and the GSQ 64k row at 18.33 against 18.45. Two apps were quit and a client dropped to 32k before the arithmetic was checked |
 
 **The pattern.** Nine of the fifteen were tooling behaviour mistaken for model behaviour:
 backgrounding `opencode run` (EOF on stdin, instant exit 0), the permission prompt (silent
@@ -1440,11 +1521,13 @@ configuration against a second model — took eleven minutes when I finally ran 
 - Whether the same 1.75-bit build behaves this way on a Mac where Metal compiles cleanly.
   Everything above ran with the M5 tensor API disabled, which is a workaround, not a
   baseline.
+- Why a looped MoE prefills at a quarter of the Distill's rate for under twice its active
+  compute. Batch size is ruled out; the loop itself and the young kernels are not separated.
 - Whether turn count is reducible by prompting. jaja's extra four turns look like caution,
   not confusion — but nobody measured whether telling it to batch edits would help.
 
 ---
 
-*Findings 1–14 measured on one machine on one day; Findings 15–17 in later sessions on the
-same machine and OS build. Six runs per configuration — enough to tell 3/6 from 6/6, not
+*Findings 1–14 measured on one machine on one day; Findings 15–18 in later sessions on the
+same machine and OS build, Finding 18 on llama.cpp 1.1.0 rather than build 10210. Six runs per configuration — enough to tell 3/6 from 6/6, not
 enough to tell 5/6 from 6/6, and not enough to separate two medians 30 s apart.*

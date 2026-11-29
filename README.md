@@ -3,7 +3,7 @@
 Measurements and tooling for one question: which local model is actually usable for
 agentic coding on a Mac with 24 GB of unified memory — and what breaks when one isn't.
 
-Eleven models, 860 tool calls, six to twelve identical runs per configuration, measured on an Apple
+Twelve models, 918 tool calls, six to twelve identical runs per configuration, measured on an Apple
 M5 Pro under macOS 26.6. Full write-up in [`report/`](report/), raw numbers in
 [`results/measurements.json`](results/measurements.json).
 
@@ -28,6 +28,8 @@ send.
 | Qwen3.8-27B GSQ-RCO IQ3_S, no thinking | **11.77 GB** | llama.cpp | 5/6, 132 s median | 71 % |
 | **Qwen3.8-35B-A3B Distill Q2_K** | **13.84 GB** | llama.cpp | **6/6**, **29 s median** | **70 %** |
 | Qwen3.8-35B-A3B Distill IQ3_M | 16.34 GB | llama.cpp | **6/6**, 29 s median | 81 % |
+| **Inkling-2-Mini** GSQ-RCO IQ3_S, effort `none` | **11.43 GB** | llama.cpp 1.1.0 | **6/6**, 79 s median | 77 % |
+| Inkling-2-Mini GSQ-RCO IQ3_S, effort `high` | 11.43 GB | llama.cpp 1.1.0 | 5/6, 111 s median | 76 % |
 | Qwen3.8-35B-A3B Distill Q2_K, thinking on | 13.84 GB | llama.cpp | 5/6, 64 s median | 70 % |
 | Ornith-1.5-35B-A3B Q2_K, thinking on | 13.09 GB | llama.cpp | 5/6, 96 s median | 68 % |
 | Ornith-1.5-35B-A3B Q2_K | 13.09 GB | llama.cpp | 5/6, 177 s median | 84 % |
@@ -67,6 +69,14 @@ on vague prompts even without the reasoning block. Choose the mode by how you pr
 at 3.4 bits matches the 4-bit IQ4_XS on the repair task in 2.5 GB less, and prefills faster — which
 also confirms that the ternary build's prefill penalty is ternary-specific, not a low-bit effect.
 It is still a dense 27B, 4.6× behind the 3 B-active MoE.
+
+**A looped MoE lands where its passes say it should.** Inkling-2-Mini runs its middle twelve
+layers three times per token — 26 B of weights, 5.4 B *effective* active. It decodes 1.9× behind
+the Distill for 1.8× the active compute, scores **6/6 at a 79 s median** with reasoning effort
+`none`, holds 12/12 on vague prompts without a reasoning block, and takes Hermes' full 17-toolset
+surface (162 s). `high` costs 1.4× and buys nothing measurable. It needs llama.cpp 1.1.0 and
+`-ub 256`: at default settings the compute buffer alone takes 6.5 GB and the first warm-up dies
+with a Metal out-of-memory error.
 
 **The fastest model in the set is the one that stops thinking.** Qwen3.6-35B-A3B is the
 same weights in both rows above. With its reasoning block it is the slowest entry and drops
@@ -141,6 +151,8 @@ failure and was not.
 | Model answers correctly but `-ngl 99` does nothing and wired stays at baseline | Metal shader compile failed on M5; set `GGML_METAL_TENSOR_DISABLE=1` | Finding 15 |
 | An unattended benchmark is ~20x slower overnight | macOS Idle Sleep cycling 900 s at a time — an active Metal workload is not activity. The runners in `bench/` now hold the assertion themselves | Finding 15 |
 | Model answers in prose, "I will now use the tool X", and never calls it | Low-bit build with reasoning off and a vague prompt — any one of: more bits, `--reasoning on`, or a specific instruction | Finding 16 |
+| Model loads, then every request returns `Compute error` after `kIOGPUCommandBufferCallbackErrorOutOfMemory` | The compute buffer, not the KV cache: it grows with `ubatch × context`. Inkling-2-Mini wants 6.5 GB at 64k; `-ub 256` halves it | Finding 18 |
+| `HTTP 500: Failed to parse tool call arguments as JSON` on the request after a length stop | The output budget ran out inside a tool call and the harness replayed the truncated arguments; llama.cpp 1.1.0 refuses to parse its own history | Finding 18 |
 | Agent stops after a long thinking block, no tool call, `finish_reason: length` | The reasoning block used up the whole output budget. Raise `max_tokens` above 4,096 — both 35B-A3B models hit this once in six | Finding 17 |
 | `Model type nanbeige not supported` | LM Studio's MLX runtime predates the architecture; upstream llama.cpp runs it | Finding 6 |
 | `llama-server exited before becoming healthy, exitCode=1` | LM Studio's bundled llama.cpp is too old — `lms runtime update` still says "up-to-date" | Finding 6 |
