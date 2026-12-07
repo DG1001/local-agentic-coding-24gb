@@ -2,7 +2,7 @@
 
 *Field notes — Apple M5 Pro, 24 GB, macOS 26.6 (25G72), LM Studio 0.4.20, OpenCode 1.18.9*
 
-Twelve models, 918 tool calls, six to twelve identical runs per configuration. Every model aced the
+Thirteen models, 973 tool calls, six to twelve identical runs per configuration. Every model aced the
 task in isolation. What separated them was a five-thousand-token system prompt — the
 thing every real coding agent sends. Along the way: one kernel panic, a flickering
 desktop as the only warning macOS ever gave, and seventeen confident conclusions I had to
@@ -1450,6 +1450,88 @@ architecture or its new kernels, not to the batch size. Which of the two, the bu
 
 ---
 
+## Finding 19 — A medical model ties for fastest here, and the X-ray is where it fails
+
+[MedGemma 2](https://research.google/blog/introducing-medgemma-2-our-most-capable-open-model-for-health-ai-developers/)
+(Google, released 3 December, Health AI Developer Foundations terms) is Gemma 4 26B-A4B
+post-trained for clinical work: FHIR and SQL queries over patient records, clinical scores
+computed in code, answers grounded in supplied guidelines. It is the first release in the
+family with native multi-turn tool calling. It is not a coding model. I ran it because a
+tool-calling MoE with ~4 B active parameters in under 12 GB is exactly the shape Finding 16
+says to look for.
+
+The build is unsloth's [`UD-IQ3_S`](https://huggingface.co/unsloth/medgemma-2-26B-A4B-it-GGUF)
+(11.42 GB). It has the same architecture as Gemma 4 26B-A4B: 5 global layers, 25 with a
+1,024-token window, 40 KB/token. Thinking is off via
+`--chat-template-kwargs '{"enable_thinking":false}'`; unsloth notes that `--reasoning-budget 0`
+does not switch it off. Context is 64k, the server is text-only, and the engine is the
+llama.cpp 1.1.0 from Finding 18. It loads without workarounds.
+
+| | MedGemma 2 IQ3_S | *Distill Q2_K* | *Inkling, `none`* |
+|---|---:|---:|---:|
+| Verified | **12 / 12** | **6 / 6** | **6 / 6** |
+| Median | **27.1 s** | 28.6 s | 79.3 s |
+| Range | 22.9–41.3 s | 27.4–42.7 s | 73.0–99.1 s |
+| Steps | **5–7** | 7–9 | 5–7 |
+| Schema errors | 0 / 55 | 0 / 39 | 0 / 28 |
+| Decode | 72.9 tok/s | 72.7 tok/s | 37.6 tok/s |
+| Prefill, paired 7k prompt | 1,398 tok/s | 1,186 tok/s | 309.5 tok/s |
+| Weights | **11.42 GB** | 13.84 GB | 11.43 GB |
+| Wired peak | **16.41 GB (68 %)** | 16.92 GB (70 %) | 18.42 GB (77 %) |
+| Vague prompt | **12 / 12** | 6 / 12 | 12 / 12 |
+
+Twelve runs, in two sets of six on the same server, with medians of 28.7 s and 26.2 s. **On
+speed this is a tie with the Distill**, not a new record: two medians two seconds apart are
+inside what the footer says six runs cannot separate. Decode at 72.9 against 72.7 tok/s is
+Finding 4's rule once more: ~4 B active streams like ~3 B active. The prefill figures come
+from different tokenizers counting the same text, so treat the gap there as indicative.
+
+What is not a tie is the rest of the row. It gets the same speed from **2.4 GB less weight**,
+and it acts on a vague prompt without a reasoning block, 12/12. The Distill had to buy that
+lever with Finding 17's 2.2×. Every run had the same shape: three to five `bash` calls and
+exactly one `write`, rewriting `duration.py` whole. That is the move Ornith repeated up to nine
+times per run in Finding 17, made once and made right.
+
+Whether the medical post-training helps the coding or merely does not hurt it is
+unmeasured. Base Gemma 4 26B-A4B ran `repair_task` here only through the TurboFieldfare
+streaming runtime, never on llama.cpp.
+
+### Images: tables yes, the one pathological film no
+
+This was a spot check, not a benchmark: four images, German prompts, unsloth's sampling
+(temperature 1.0, top-k 64), the 1.19 GB `mmproj-F16` loaded, `-b 2048 -ub 2048` as unsloth
+advises for images. The two synthetic images were generated for the test. The two X-rays are
+from Wikimedia Commons: a normal PA film, and a photographed film of a left tension
+pneumothorax with mediastinal shift.
+
+| Image | Result |
+|---|---|
+| Lab table, 7 values | **4 / 4** out-of-range values found, no false positives |
+| Vital-sign chart, 12 points | all read within ±1. The 14:00 drop was read as haemodynamic instability with compensatory tachycardia |
+| Normal chest film | read as normal every time |
+| Left tension pneumothorax | **named in 2 of 9 attempts**. The other seven reported a right-sided pneumonia |
+
+The one image with a finding is the one it got wrong, and the error is consistent. It read
+the compressed right lung, denser by contrast, as the opacity. It read the hyperlucent left
+hemithorax, the side with no lung markings, which *is* the finding, as normal. Both hits still
+added a right-sided pneumonia or effusion to the left pneumothorax.
+
+Raising the image budget from ~280 to 1,120 tokens (`--image-min-tokens`/`--image-max-tokens`)
+changed nothing: 1/4 and 1/5. One photographed film is not a radiology evaluation, and a
+digital PA film may read differently. Secondary coverage quotes the model card as putting
+MedGemma 1.5 ahead of MedGemma 2 on several image-classification benchmarks; I have not read
+the gated card.
+
+With images enabled it still fits at 64k: **18.04 GB (75 %)** at the default image budget,
+18.39 GB (77 %) at 1,120 tokens.
+
+> **For coding on 24 GB this is the Distill's equal, in less memory and without its
+> vague-prompt weakness.** For images, it reads tables and charts reliably. On the single
+> pathological film it was shown, it missed the finding in seven of nine attempts, and that
+> was with a well-known textbook case.
+
+---
+
 ## Corrections
 
 Seventeen conclusions had to be retracted. They are here because the pattern transfers better
@@ -1473,7 +1555,7 @@ than the individual cases: a real symptom, a plausible cause, no control experim
 | 21:05 | "Qwen3.6 needs its reasoning block for tool use" *(published)* | `/no_think` is not in that model's chat template at all. The template still opened `<think>`, so the model was told not to think while sitting in thinking mode. With `enable_thinking: false` it goes 6/6 at a 5.4× faster median |
 | 21:26 | "the mlx_lm.server OOM is `--prompt-cache-size` holding ten KV caches" *(published)* | wrong twice in a row. With `--prompt-cache-size 1` it died again, and again with `mx.set_cache_limit()`. The real ceiling is Metal's recommended working set — 17.76 GB against 14.16 GB of weights. `iogpu.wired_limit_mb=21504` took the same server from failing at 18,502 prompt tokens to handling 29,516 |
 | — | "LM Studio's guardrail mode is an inverted `high` / `low`" *(published)* | the enum is `off` / `relaxed` / `balanced` / `strict` / `custom`. `"high"` fails the schema and falls through to the default, so the setting I had been reading as "permissive" was configuring nothing. Read the bundle, not the settings file |
-| — | "the idle baseline has grown by 1.2 GB, so 64k no longer fits under 80 %" | a unit error. I divided `vm_stat` pages by 10⁹ where every wired figure in this report divides by 2³⁰. The baseline was unchanged at 2.99 against 2.97, and the GSQ 64k row at 18.33 against 18.45. Two apps were quit and a client dropped to 32k before the arithmetic was checked |
+| — | "the idle baseline has grown by 1.2 GB, so 64k no longer fits under 80 %" | a unit error. I divided `vm_stat` pages by 10⁹ where every wired figure in this report divides by 2³⁰. The baseline was unchanged at 2.99 against 2.97, and the GSQ 64k row at 18.33 against 18.45. Two apps were quit and a client dropped to 32k before the arithmetic was checked. I made the same division again on MedGemma 2's first load and cut its image server to 32k for nothing; Finding 19's figures were re-measured in 2³⁰ |
 
 **The pattern.** Nine of the fifteen were tooling behaviour mistaken for model behaviour:
 backgrounding `opencode run` (EOF on stdin, instant exit 0), the permission prompt (silent
@@ -1523,11 +1605,13 @@ configuration against a second model — took eleven minutes when I finally ran 
   baseline.
 - Why a looped MoE prefills at a quarter of the Distill's rate for under twice its active
   compute. Batch size is ruled out; the loop itself and the young kernels are not separated.
+- Whether MedGemma 2's miss on the pneumothorax film is the model or the photograph. One
+  photographed film cannot separate the two; a set of digital PA films with known findings would.
 - Whether turn count is reducible by prompting. jaja's extra four turns look like caution,
   not confusion — but nobody measured whether telling it to batch edits would help.
 
 ---
 
-*Findings 1–14 measured on one machine on one day; Findings 15–18 in later sessions on the
-same machine and OS build, Finding 18 on llama.cpp 1.1.0 rather than build 10210. Six runs per configuration — enough to tell 3/6 from 6/6, not
+*Findings 1–14 measured on one machine on one day; Findings 15–19 in later sessions on the
+same machine and OS build, Findings 18 and 19 on llama.cpp 1.1.0 rather than build 10210. Six runs per configuration — enough to tell 3/6 from 6/6, not
 enough to tell 5/6 from 6/6, and not enough to separate two medians 30 s apart.*

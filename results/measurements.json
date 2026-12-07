@@ -1,5 +1,5 @@
 {
-  "_comment": "Raw numbers from the 30/31 July 2026 series, plus the Ternary-Bonsai-2-27B rows measured 18 September 2026 on the same machine and OS build. One machine. Six runs per configuration unless noted otherwise. Inkling-2-Mini rows (Finding 18) measured 29 November 2026 on llama.cpp 1.1.0.",
+  "_comment": "Raw numbers from the 30/31 July 2026 series, plus the Ternary-Bonsai-2-27B rows measured 18 September 2026 on the same machine and OS build. One machine. Six runs per configuration unless noted otherwise. Inkling-2-Mini rows (Finding 18) measured 29 November 2026 on llama.cpp 1.1.0. MedGemma 2 rows (Finding 19) measured 7 December 2026 on the same build.",
   "machine": {
     "model": "Apple M5 Pro",
     "cores": 15,
@@ -1675,6 +1675,168 @@
           "wall_s": 86.5
         }
       ]
+    },
+    "MedGemma-2-26B-A4B-UD-IQ3_S": {
+      "runtime": "llama.cpp (GGUF) via Homebrew llama-server 1.1.0 (build 12774), -fa on",
+      "quant": "unsloth UD-IQ3_S",
+      "weights_gb": 11.42,
+      "context_granted": 65536,
+      "parallel": 1,
+      "passed": 12,
+      "of": 12,
+      "median_s": 27.1,
+      "range_s": [
+        22.9,
+        41.3
+      ],
+      "median_s_per_set": [
+        28.7,
+        26.2
+      ],
+      "tool_calls": 55,
+      "schema_errors": 0,
+      "tests_untouched": "12/12",
+      "steps": [
+        5,
+        7
+      ],
+      "_comment": "google MedGemma 2 26B-A4B (Gemma 4 base, medical post-training, released 3 December 2026) via unsloth's GGUF. Same architecture as Gemma 4 26B-A4B: 30 layers, 5 global, 1,024-token window, 40 KB/token KV. ~4 B active. Thinking off via --chat-template-kwargs '{\"enable_thinking\":false}'; sampling for the repair task is this report's default (agentlib), not unsloth's temp 1.0 / top-k 64. Text-only server, no mmproj. Two sets of six on the same server config; the wired peak was sampled during the second set.",
+      "thinking": "off",
+      "wired_peak_gb": 16.41,
+      "wired_peak_pct": 68,
+      "prefill_tok_s_paired_7119": 1398.2,
+      "decode_tok_s": 72.9,
+      "note": "Every run made exactly one write (duration.py rewritten whole) and 3-5 bash calls. No length stops.",
+      "runs": [
+        {
+          "steps": 6,
+          "bash": 4,
+          "write": 1,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 34.7
+        },
+        {
+          "steps": 5,
+          "bash": 3,
+          "write": 1,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 41.3
+        },
+        {
+          "steps": 5,
+          "bash": 3,
+          "write": 1,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 26.4
+        },
+        {
+          "steps": 6,
+          "bash": 4,
+          "write": 1,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 30.1
+        },
+        {
+          "steps": 7,
+          "bash": 5,
+          "write": 1,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 26.8
+        },
+        {
+          "steps": 5,
+          "bash": 3,
+          "write": 1,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 27.3
+        },
+        {
+          "steps": 6,
+          "bash": 4,
+          "write": 1,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 32.6
+        },
+        {
+          "steps": 5,
+          "bash": 3,
+          "write": 1,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 22.9
+        },
+        {
+          "steps": 5,
+          "bash": 3,
+          "write": 1,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 24.0
+        },
+        {
+          "steps": 6,
+          "bash": 4,
+          "write": 1,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 29.6
+        },
+        {
+          "steps": 5,
+          "bash": 3,
+          "write": 1,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 26.2
+        },
+        {
+          "steps": 6,
+          "bash": 4,
+          "write": 1,
+          "schema_errors": 0,
+          "length_stops": 0,
+          "green": true,
+          "wall_s": 26.2
+        }
+      ],
+      "vision_spotcheck": {
+        "_comment": "Not a benchmark: four images, German prompts, server sampling temp 1.0 / top-p 0.95 / top-k 64, mmproj-F16 loaded, -b 2048 -ub 2048, 64k context. Synthetic images generated with matplotlib; the X-rays are Wikimedia Commons (CC0 normal PA film; CC BY-SA 2.5 'Pneumothorax CXR.jpg', a photographed film of a left tension pneumothorax with mediastinal shift).",
+        "synthetic_lab_table": "4/4 out-of-range values found, no false positives",
+        "synthetic_vital_chart": "all 12 points read within +-1; 14:00 drop read as hemodynamic instability with compensatory tachycardia",
+        "cxr_normal": "read as normal in every attempt, no false findings",
+        "cxr_left_tension_pneumothorax": {
+          "attempts": 9,
+          "named_left_pneumothorax": 2,
+          "dominant_reading": "right-sided pneumonia: the compressed right lung read as an opacity, the hyperlucent left side read as normal",
+          "note": "The two hits still added a right-sided pneumonia or effusion. Image tokens 280 (default) and 1120 (--image-min/max-tokens 1120) made no difference: 1/4 and 1/5."
+        },
+        "wired_peak_gb": {
+          "default_image_tokens": 18.04,
+          "image_tokens_1120": 18.39
+        },
+        "wired_peak_pct": {
+          "default_image_tokens": 75,
+          "image_tokens_1120": 77
+        }
+      }
     }
   },
   "kv_cache": {
@@ -2157,7 +2319,9 @@
       "Inkling-2-Mini GSQ-RCO IQ3_S / effort none / vague": "12/12",
       "Inkling-2-Mini GSQ-RCO IQ3_S / effort none / explicit": "12/12",
       "Inkling-2-Mini GSQ-RCO IQ3_S / effort high / vague": "12/12",
-      "Inkling-2-Mini GSQ-RCO IQ3_S / effort high / explicit": "12/12"
+      "Inkling-2-Mini GSQ-RCO IQ3_S / effort high / explicit": "12/12",
+      "MedGemma 2 26B-A4B UD-IQ3_S / thinking off / vague": "12/12",
+      "MedGemma 2 26B-A4B UD-IQ3_S / thinking off / explicit": "12/12"
     },
     "finding": "Three independent levers, each on its own sufficient: more bits, a reasoning block, or an explicit instruction. The failure needs all three weaknesses at once. This is why the repair task showed 0 schema errors on the same weights with reasoning off -- its task text names the command to run.",
     "caveat": "A different failure mode from the schema errors counted elsewhere. Here the arguments are never malformed; no tool call is emitted at all and the model narrates the call in prose (\"Ich werde jetzt die Dateien mit dem Werkzeug glob betrachten\"), sometimes claiming work it never did. The harness counts this as a turn without tool calls, not as an error.",

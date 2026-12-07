@@ -396,7 +396,7 @@
   <header>
     <div class="eyebrow">Field notes — Apple M5 Pro, 24 GB</div>
     <h1>Local agentic coding on a 24 GB Mac: the system prompt is the benchmark</h1>
-    <p class="standfirst">Twelve models, 918 tool calls, six to twelve identical runs per configuration. Every model
+    <p class="standfirst">Thirteen models, 973 tool calls, six to twelve identical runs per configuration. Every model
     aced the task in isolation. What separated them was a five-thousand-token system prompt — the thing
     every real coding agent sends. All three then repaired a genuinely broken module — 6/6, 3/4 and 2/2,
     at 55, 177 and 132 seconds. Along the way: one kernel panic, a flickering desktop as the only warning
@@ -2189,6 +2189,97 @@ Darwin Kernel Version 25.5.0 / OS version 25F80</code></pre>
     </div>
   </section>
 
+  <section id="medgemma">
+    <div class="col">
+      <h2><span class="num">Finding 19</span>A medical model ties for fastest here, and the X-ray is where it fails</h2>
+      <p><a href="https://research.google/blog/introducing-medgemma-2-our-most-capable-open-model-for-health-ai-developers/">MedGemma 2</a>
+      (Google, released 3 December, Health AI Developer Foundations terms) is Gemma 4 26B-A4B post-trained for
+      clinical work: FHIR and SQL queries over patient records, clinical scores computed in code, answers
+      grounded in supplied guidelines. It is the first release in the family with native multi-turn tool
+      calling. It is not a coding model. I ran it because a tool-calling MoE with ~4 B active parameters in under
+      12 GB is exactly the shape Finding 16 says to look for.</p>
+      <p>The build is unsloth's <a href="https://huggingface.co/unsloth/medgemma-2-26B-A4B-it-GGUF"><code>UD-IQ3_S</code></a>
+      (11.42 GB). It has the same architecture as Gemma 4 26B-A4B: 5 global layers, 25 with a 1,024-token
+      window, 40 KB/token. Thinking is off via <code>--chat-template-kwargs '{"enable_thinking":false}'</code>;
+      unsloth notes that <code>--reasoning-budget 0</code> does not switch it off. Context is 64k, the server is
+      text-only, and the engine is the llama.cpp 1.1.0 from Finding 18. It loads without workarounds.</p>
+    </div>
+
+    <div class="tablewrap">
+      <table>
+        <caption>MedGemma 2 26B-A4B UD-IQ3_S on the repair task, against the two MoE rows it is closest to</caption>
+        <thead><tr><th></th><th class="num">MedGemma 2 IQ3_S</th><th class="num"><em>Distill Q2_K</em></th><th class="num"><em>Inkling, none</em></th></tr></thead>
+        <tbody>
+          <tr><th>Verified</th><td class="num"><span class="pill ok">12 / 12</span></td><td class="num"><span class="pill ok">6 / 6</span></td><td class="num"><span class="pill ok">6 / 6</span></td></tr>
+          <tr><th>Median</th><td class="num"><strong>27.1 s</strong></td><td class="num">28.6 s</td><td class="num">79.3 s</td></tr>
+          <tr><th>Range</th><td class="num">22.9–41.3 s</td><td class="num">27.4–42.7 s</td><td class="num">73.0–99.1 s</td></tr>
+          <tr><th>Steps</th><td class="num"><strong>5–7</strong></td><td class="num">7–9</td><td class="num">5–7</td></tr>
+          <tr><th>Schema errors</th><td class="num">0 / 55</td><td class="num">0 / 39</td><td class="num">0 / 28</td></tr>
+          <tr><th>Decode</th><td class="num">72.9 tok/s</td><td class="num">72.7 tok/s</td><td class="num">37.6 tok/s</td></tr>
+          <tr><th>Prefill, paired 7k prompt</th><td class="num">1,398 tok/s</td><td class="num">1,186 tok/s</td><td class="num">309.5 tok/s</td></tr>
+          <tr><th>Weights</th><td class="num"><strong>11.42 GB</strong></td><td class="num">13.84 GB</td><td class="num">11.43 GB</td></tr>
+          <tr><th>Wired peak</th><td class="num"><strong>16.41 GB (68 %)</strong></td><td class="num">16.92 GB (70 %)</td><td class="num">18.42 GB (77 %)</td></tr>
+          <tr><th>Vague prompt</th><td class="num"><strong>12 / 12</strong></td><td class="num"><span class="pill bad">6 / 12</span></td><td class="num">12 / 12</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="col">
+      <p>Twelve runs, in two sets of six on the same server, with medians of 28.7 s and 26.2 s. <strong>On speed
+      this is a tie with the Distill</strong>, not a new record: two medians two seconds apart are inside what the
+      footer says six runs cannot separate. Decode at 72.9 against 72.7 tok/s is Finding 4's rule once more:
+      ~4 B active streams like ~3 B active. The prefill figures come from different tokenizers counting the same
+      text, so treat the gap there as indicative.</p>
+      <p>What is not a tie is the rest of the row. It gets the same speed from <strong>2.4 GB less
+      weight</strong>, and it acts on a vague prompt without a reasoning block, 12/12. The Distill had to buy that
+      lever with Finding 17's 2.2×. Every run had the same shape: three to five <code>bash</code> calls and
+      exactly one <code>write</code>, rewriting <code>duration.py</code> whole. That is the move Ornith repeated
+      up to nine times per run in Finding 17, made once and made right.</p>
+      <p>Whether the medical post-training helps the coding or merely does not hurt it is unmeasured. Base
+      Gemma 4 26B-A4B ran <code>repair_task</code> here only through the TurboFieldfare streaming runtime, never
+      on llama.cpp.</p>
+
+      <h3>Images: tables yes, the one pathological film no</h3>
+      <p>This was a spot check, not a benchmark: four images, German prompts, unsloth's sampling (temperature
+      1.0, top-k 64), the 1.19 GB <code>mmproj-F16</code> loaded, <code>-b 2048 -ub 2048</code> as unsloth advises
+      for images. The two synthetic images were generated for the test. The two X-rays are from Wikimedia
+      Commons: a normal PA film, and a photographed film of a left tension pneumothorax with mediastinal
+      shift.</p>
+    </div>
+
+    <div class="tablewrap">
+      <table>
+        <caption>MedGemma 2 with mmproj, four images, 64k context</caption>
+        <thead><tr><th>Image</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><th>Lab table, 7 values</th><td><span class="pill ok">4 / 4</span> out-of-range values found, no false positives</td></tr>
+          <tr><th>Vital-sign chart, 12 points</th><td>all read within ±1. The 14:00 drop was read as haemodynamic instability with compensatory tachycardia</td></tr>
+          <tr><th>Normal chest film</th><td>read as normal every time</td></tr>
+          <tr><th>Left tension pneumothorax</th><td><span class="pill bad">2 / 9</span> named it. The other seven reported a right-sided pneumonia</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="col">
+      <p>The one image with a finding is the one it got wrong, and the error is consistent. It read the
+      compressed right lung, denser by contrast, as the opacity. It read the hyperlucent left hemithorax, the side
+      with no lung markings, which <em>is</em> the finding, as normal. Both hits still added a right-sided
+      pneumonia or effusion to the left pneumothorax.</p>
+      <p>Raising the image budget from ~280 to 1,120 tokens (<code>--image-min-tokens</code>/<code>--image-max-tokens</code>)
+      changed nothing: 1/4 and 1/5. One photographed film is not a radiology evaluation, and a digital PA film may
+      read differently. Secondary coverage quotes the model card as putting MedGemma 1.5 ahead of MedGemma 2 on
+      several image-classification benchmarks; I have not read the gated card.</p>
+      <p>With images enabled it still fits at 64k: <strong>18.04 GB (75 %)</strong> at the default image budget,
+      18.39 GB (77 %) at 1,120 tokens.</p>
+    </div>
+
+    <div class="callout key">
+      <div class="label">For coding on 24 GB this is the Distill's equal, in less memory and without its vague-prompt weakness.</div>
+      <p>For images, it reads tables and charts reliably. On the single pathological film it was shown, it missed
+      the finding in seven of nine attempts, and that was with a well-known textbook case.</p>
+    </div>
+  </section>
+
   <section id="sizing">
     <div class="col">
       <h2><span class="num">Reference</span>Sizing candidates for 24 GB</h2>
@@ -2213,6 +2304,7 @@ Darwin Kernel Version 25.5.0 / OS version 25F80</code></pre>
           <tr><th>Ornith-1.5-35B-A3B <em>gguf, Q2_K</em></th><td class="num">13.09 GB</td><td class="num">16.26 GB <em>meas.</em></td><td class="num">68 %</td><td><span class="pill mid">5/6, slower than the Distill</span></td></tr>
           <tr><th>Qwen3.8-27B GSQ-RCO <em>gguf, IQ3_S</em></th><td class="num">11.77 GB</td><td class="num">16.98 GB <em>meas.</em></td><td class="num">71 %</td><td><span class="pill mid">5/6, best quant for a dense 27B</span></td></tr>
           <tr><th>Inkling-2-Mini GSQ-RCO <em>gguf, IQ3_S</em></th><td class="num">11.43 GB</td><td class="num">18.42 GB <em>meas.</em></td><td class="num">77 %</td><td><span class="pill ok">6/6 at 64k, needs <code>-ub 256</code></span></td></tr>
+          <tr><th>MedGemma 2 26B-A4B <em>gguf, UD-IQ3_S</em></th><td class="num">11.42 GB</td><td class="num">16.41 GB <em>meas.</em></td><td class="num">68 %</td><td><span class="pill ok">12/12 at 64k, ties the Distill</span></td></tr>
           <tr><th>Qwen3.8-27B UD-Q4_K_M <em>gguf</em></th><td class="num">16.46 GB</td><td class="num">~20 GB</td><td class="num">83 %</td><td><span class="pill bad">same band as the guardrail block</span></td></tr>
           <tr><th>Devstral-Small-2-24B 4-bit</th><td class="num">15.10 GB</td><td class="num">—</td><td class="num">—</td><td><span class="pill bad">worse ceiling</span></td></tr>
           <tr><th>Qwen3.6-35B-A3B 3-bit</th><td class="num">15.20 GB</td><td class="num">19.29 GB <em>meas.</em></td><td class="num">80 %</td><td><span class="pill bad">3/6 under load</span></td></tr>
@@ -2397,7 +2489,9 @@ Darwin Kernel Version 25.5.0 / OS version 25F80</code></pre>
           <h4>"The idle baseline has grown by 1.2 GB, so 64k no longer fits under 80 %"</h4>
           <p>A unit error. I divided <code>vm_stat</code> pages by 10⁹ where every wired figure in this report
           divides by 2³⁰. The baseline was unchanged at 2.99 against 2.97, and the GSQ 64k row at 18.33 against
-          18.45. Two apps were quit and a client dropped to 32k before the arithmetic was checked.</p>
+          18.45. Two apps were quit and a client dropped to 32k before the arithmetic was checked. I made the same
+          division again on MedGemma 2's first load and cut its image server to 32k for nothing; Finding 19's
+          figures were re-measured in 2³⁰.</p>
         </div>
       </div>
 </div>
@@ -2447,6 +2541,8 @@ Darwin Kernel Version 25.5.0 / OS version 25F80</code></pre>
         Finding 15 ran with the M5 tensor API disabled, which is a workaround, not a baseline.</li>
         <li>Why a looped MoE prefills at a quarter of the Distill's rate for under twice its active compute.
         Batch size is ruled out; the loop itself and the young kernels are not separated.</li>
+        <li>Whether MedGemma 2's miss on the pneumothorax film is the model or the photograph. One photographed
+        film cannot separate the two; a set of digital PA films with known findings would.</li>
       </ul>
     </div>
   </section>
@@ -2478,6 +2574,9 @@ Darwin Kernel Version 25.5.0 / OS version 25F80</code></pre>
     at <code>IQ3_S</code>, Homebrew <code>llama-server</code> 1.1.0 (build 12774), <code>-fa on -ub 256</code>,
     64k context, <code>reasoning_effort</code> set through <code>--chat-template-kwargs</code>. Build 10210 does
     not load the architecture.</p>
+    <p>Finding 19 is from a session after that, on the same 1.1.0 build: <code>unsloth/medgemma-2-26B-A4B-it-GGUF</code>
+    at <code>UD-IQ3_S</code>, <code>-fa on</code>, 64k context, thinking off through <code>--chat-template-kwargs</code>.
+    The image spot check added <code>mmproj-F16.gguf</code> and <code>-b 2048 -ub 2048</code>.</p>
     <p>The harness was a ~180-line Python loop talking directly to the OpenAI-compatible endpoint,
     validating tool arguments against the declared schema itself. It exists because the coding agent had
     to be ruled out as a variable — which, twice, it turned out to be. The repair task used the same loop

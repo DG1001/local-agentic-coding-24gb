@@ -3,7 +3,7 @@
 Measurements and tooling for one question: which local model is actually usable for
 agentic coding on a Mac with 24 GB of unified memory — and what breaks when one isn't.
 
-Twelve models, 918 tool calls, six to twelve identical runs per configuration, measured on an Apple
+Thirteen models, 973 tool calls, six to twelve identical runs per configuration, measured on an Apple
 M5 Pro under macOS 26.6. Full write-up in [`report/`](report/), raw numbers in
 [`results/measurements.json`](results/measurements.json).
 
@@ -28,6 +28,7 @@ send.
 | Qwen3.8-27B GSQ-RCO IQ3_S, no thinking | **11.77 GB** | llama.cpp | 5/6, 132 s median | 71 % |
 | **Qwen3.8-35B-A3B Distill Q2_K** | **13.84 GB** | llama.cpp | **6/6**, **29 s median** | **70 %** |
 | Qwen3.8-35B-A3B Distill IQ3_M | 16.34 GB | llama.cpp | **6/6**, 29 s median | 81 % |
+| **MedGemma 2 26B-A4B** UD-IQ3_S, no thinking | **11.42 GB** | llama.cpp 1.1.0 | **12/12**, **27 s median** | **68 %** |
 | **Inkling-2-Mini** GSQ-RCO IQ3_S, effort `none` | **11.43 GB** | llama.cpp 1.1.0 | **6/6**, 79 s median | 77 % |
 | Inkling-2-Mini GSQ-RCO IQ3_S, effort `high` | 11.43 GB | llama.cpp 1.1.0 | 5/6, 111 s median | 76 % |
 | Qwen3.8-35B-A3B Distill Q2_K, thinking on | 13.84 GB | llama.cpp | 5/6, 64 s median | 70 % |
@@ -77,6 +78,14 @@ the Distill for 1.8× the active compute, scores **6/6 at a 79 s median** with r
 surface (162 s). `high` costs 1.4× and buys nothing measurable. It needs llama.cpp 1.1.0 and
 `-ub 256`: at default settings the compute buffer alone takes 6.5 GB and the first warm-up dies
 with a Metal out-of-memory error.
+
+**A medical model ties for fastest.** MedGemma 2 26B-A4B is Gemma 4 post-trained for clinical
+tool use (FHIR queries, scores, grounded answers), not for code. Even so it scores **12/12 at a
+27 s median**, a tie with the Distill on speed, from 2.4 GB less weight at 68 % of memory. It
+acts on vague prompts without a reasoning block (12/12) and rewrote the broken file once per run,
+where Ornith rewrote it up to nine times. An image spot check is more mixed. It read a lab table
+and a vital-sign chart correctly and called a normal chest film normal. It named a textbook left
+tension pneumothorax in only 2 of 9 attempts, reporting a right-sided pneumonia instead.
 
 **The fastest model in the set is the one that stops thinking.** Qwen3.6-35B-A3B is the
 same weights in both rows above. With its reasoning block it is the slowest entry and drops
@@ -174,7 +183,7 @@ failure and was not.
 | Streaming MoE runtime benchmarks well but feels far slower in an agent loop | Decode cost and agentic cost differ by ~3x — every turn re-prefills with cold experts | Finding 14 |
 
 **Models measured here:** gpt-oss-20b · Qwen3.5-9B · Qwen3.8-27B · Qwen3.6-35B-A3B · Qwen3.6-27B ·
-Devstral-Small-2-24B · Gemma 4 12B · Gemma 4 26B-A4B · Nanbeige4.2-3B
+Devstral-Small-2-24B · Gemma 4 12B · Gemma 4 26B-A4B · Nanbeige4.2-3B · Inkling-2-Mini · MedGemma 2 26B-A4B
 **Runtimes:** MLX · llama.cpp · TurboFieldfare (SSD expert streaming) · edge0 (streaming MoE)
 **Harnesses:** OpenCode · Hermes Agent · [jaja](https://github.com/DG1001/jaja) · a purpose-built 180-line Python loop
 **Hardware:** Apple M5 Pro, 24 GB unified memory, macOS 26.6
